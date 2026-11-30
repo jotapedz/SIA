@@ -7,12 +7,16 @@ from app.core.config import get_settings
 
 
 def provisioning_error(message: str, *, unconfirmed: bool = False) -> HTTPException:
+    """Padroniza falhas administrativas sem repassar mensagens sensíveis do provedor."""
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={"code": "user_creation_unconfirmed" if unconfirmed else "users_unavailable", "message": message})
 
 
 class SupabaseAdmin:
+    """Executa operações administrativas do Auth com a chave secreta do backend."""
+
     def __init__(self, client: httpx.AsyncClient):
+        """Configura endpoint e credenciais; falha se o segredo administrativo não existir."""
         settings = get_settings()
         key = settings.supabase_secret_key.get_secret_value() if settings.supabase_secret_key else ""
         if not key:
@@ -22,6 +26,7 @@ class SupabaseAdmin:
         self.headers = {"apikey": key, "Authorization": f"Bearer {key}"}
 
     async def create_user(self, email: str, password: str, full_name: str) -> UUID:
+        """Cria conta confirmada no Auth e converte falhas conhecidas em erros seguros."""
         try:
             response = await self.client.post(self.url, headers=self.headers, json={
                 "email": email, "password": password, "email_confirm": True,
@@ -53,6 +58,7 @@ class SupabaseAdmin:
             raise provisioning_error("O serviço de autenticação retornou uma resposta inesperada. Verifique o cadastro antes de tentar novamente.", unconfirmed=True) from error
 
     async def remove_created_user(self, user_id: UUID) -> bool:
+        """Tenta remover do Auth uma conta criada por operação parcialmente concluída."""
         try:
             response = await self.client.delete(f"{self.url}/{user_id}", headers=self.headers)
             return response.status_code in (200, 204, 404)

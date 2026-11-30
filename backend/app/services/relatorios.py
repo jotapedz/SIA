@@ -42,6 +42,7 @@ CATEGORY_COLUMNS = """
 async def validate_categories(
     session: AsyncSession, selections: list[CategorySelection], *, existing_ids: set[int] | None = None,
 ) -> list[dict]:
+    """Confere disponibilidade e detalhes obrigatórios das categorias selecionadas."""
     if not selections:
         return []
     query = text(f"""
@@ -66,6 +67,7 @@ async def validate_categories(
 
 
 def report_parameters(data: RelatorioCreate, categories: list[dict]) -> dict:
+    """Monta os parâmetros SQL, adaptando descrição conforme o tipo de relatório."""
     description = data.description
     if data.report_type == ReportType.OBSERVACOES:
         description = data.notes
@@ -76,6 +78,7 @@ def report_parameters(data: RelatorioCreate, categories: list[dict]) -> dict:
 
 
 def require_current_report(report: RelatorioResponse, expected_updated_at: datetime) -> None:
+    """Impede editar relatórios cancelados ou uma versão já alterada por outra sessão."""
     if report.status == "CANCELADO":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
             detail={"code": "report_cancelled", "message": "Este relatório está cancelado e não pode ser alterado."})
@@ -87,6 +90,7 @@ def require_current_report(report: RelatorioResponse, expected_updated_at: datet
 async def get_relatorio_or_404(
     session: AsyncSession, relatorio_id: int, *, for_update: bool = False,
 ) -> RelatorioResponse:
+    """Carrega um relatório visível com categorias; pode bloquear a linha para escrita."""
     lock = "FOR UPDATE OF r FOR SHARE OF d" if for_update else ""
     result = await session.execute(text(f"""
         SELECT {DETAIL_COLUMNS},

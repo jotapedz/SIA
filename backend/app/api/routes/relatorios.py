@@ -40,6 +40,7 @@ _categories_cache: tuple[list[CategoriaResponse], float] | None = None
 
 
 async def require_discente(session: AsyncSession, discente_id: int, *, lock: bool = False) -> None:
+    """Garante que o discente existe e, se solicitado, bloqueia alterações concorrentes."""
     suffix = "FOR SHARE" if lock else ""
     result = await session.execute(text(f"""
         SELECT id_discente FROM public."Discente"
@@ -66,6 +67,7 @@ async def list_relatorios(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> RelatorioListResponse:
+    """Lista relatórios visíveis do discente aplicando filtros e paginação."""
     parameters: dict[str, object] = {"discente_id": discente_id}
     where = f"r.id_discente = :discente_id AND {VISIBLE_REPORT}"
     if opened_from and opened_to and opened_from > opened_to:
@@ -127,6 +129,7 @@ async def list_categorias(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[CategoriaResponse]:
+    """Retorna o catálogo de categorias de Cadastro, usando cache curto por processo."""
     global _categories_cache
     use_cache = type(session) is AsyncSession
     if use_cache and _categories_cache is not None and time.monotonic() < _categories_cache[1]:
@@ -153,6 +156,7 @@ async def get_relatorio(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> RelatorioResponse:
+    """Retorna o relatório e suas categorias para consulta autenticada."""
     return await get_relatorio_or_404(session, relatorio_id)
 
 
@@ -168,6 +172,7 @@ async def create_relatorio(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> RelatorioResponse:
+    """Cria uma demanda, valida categorias e registra a operação de auditoria."""
     await require_discente(session, discente_id, lock=True)
     author_id = await get_profile_id(session, profile)
     categories = await validate_categories(session, data.categories)
@@ -205,6 +210,7 @@ async def update_relatorio(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> RelatorioResponse:
+    """Atualiza um relatório sem permitir troca de tipo nem sobrescrita de versão."""
     current = await get_relatorio_or_404(session, relatorio_id, for_update=True)
     require_current_report(current, data.expected_updated_at)
     if current.report_type != data.report_type.value:
@@ -242,6 +248,7 @@ async def cancel_relatorio(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> RelatorioResponse:
+    """Cancela o relatório preservando o registro e identificando o responsável."""
     current = await get_relatorio_or_404(session, relatorio_id, for_update=True)
     require_current_report(current, data.expected_updated_at)
     actor_id = await get_profile_id(session, profile)
@@ -264,5 +271,6 @@ async def historico_relatorio(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> HistoricoResponse:
+    """Consulta as operações auditadas para um relatório específico."""
     await get_relatorio_or_404(session, relatorio_id)
     return await consultar(session, "RELATORIO", relatorio_id, page, page_size)

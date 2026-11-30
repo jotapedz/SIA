@@ -130,7 +130,7 @@ class Workflows(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(params, {"id": 7, "limit": 10, "offset": 10})
         self.assertEqual(result.total, 11)
 
-    async def test_student_history_excludes_reports_in_results_and_count(self):
+    async def test_student_history_includes_related_reports_in_results_and_count(self):
         import sqlite3
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
@@ -139,9 +139,9 @@ class Workflows(unittest.IsolatedAsyncioTestCase):
         db.execute("ATTACH DATABASE ':memory:' AS public")
         db.execute('CREATE TABLE public."HistoricoAcesso" (id_historico INTEGER, data_evento TEXT, acao TEXT, id_perfil INTEGER, entidade TEXT, id_registro INTEGER)')
         db.execute('CREATE TABLE public."Perfil" (id_perfil INTEGER, nome TEXT)')
-        db.execute('CREATE TABLE public."Relatório" (id_relatorio INTEGER, resumo_demanda TEXT)')
+        db.execute('CREATE TABLE public."Relatório" (id_relatorio INTEGER, resumo_demanda TEXT, id_discente INTEGER)')
         db.execute('INSERT INTO public."Perfil" VALUES (1, ?)', ('Agente',))
-        db.execute('INSERT INTO public."Relatório" VALUES (7, ?)', ('Título atual',))
+        db.execute('INSERT INTO public."Relatório" VALUES (7, ?, 7)', ('Título atual',))
         db.executemany('INSERT INTO public."HistoricoAcesso" VALUES (?, ?, ?, 1, ?, 7)', [
             (1, NOW.isoformat(), "Edição de status", "Discente"),
             (2, NOW.isoformat(), "Edição de título", "Relatório"),
@@ -152,9 +152,10 @@ class Workflows(unittest.IsolatedAsyncioTestCase):
             return SimpleNamespace(scalar_one=lambda: rows[0][0], mappings=lambda: [dict(row) for row in rows])
         session = SimpleNamespace(execute=execute)
         student_history = await consultar(session, "DISCENTE", 7, 1, 10)
-        self.assertEqual(student_history.total, 1)
-        self.assertEqual([item.operation for item in student_history.items], ["Edição de status"])
-        self.assertIsNone(student_history.items[0].report_title)
+        self.assertEqual(student_history.total, 2)
+        self.assertEqual([item.operation for item in student_history.items], ["Alteração de relatório", "Edição de status"])
+        self.assertEqual(student_history.items[0].report_title, "Título atual")
+        self.assertIsNone(student_history.items[1].report_title)
         report_history = await consultar(session, "RELATORIO", 7, 1, 10)
         self.assertEqual(report_history.total, 1)
         self.assertEqual(report_history.items[0].operation, "Alteração de relatório")

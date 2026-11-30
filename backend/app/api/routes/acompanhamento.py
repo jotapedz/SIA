@@ -18,7 +18,10 @@ from app.services.relatorios import get_relatorio_or_404
 
 
 class SafeValidationRoute(APIRoute):
+    """Remove dados sensíveis dos erros de validação, como o conteúdo Base64 de PDFs."""
+
     def get_route_handler(self):
+        """Adapta o handler para retornar erros de validação sem incluir valores enviados."""
         handler = super().get_route_handler()
 
         async def safe_handler(request: Request):
@@ -46,6 +49,7 @@ async def list_registros(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> RegistroList:
+    """Lista atendimentos e contribuições de um discente, ordenados pela data da ação."""
     result = await session.execute(text(f'''
         WITH discente_ok AS (
             SELECT id_discente FROM public."Discente"
@@ -89,6 +93,7 @@ async def create_registro(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> RegistroResponse:
+    """Registra uma ação do acompanhamento e sua auditoria na mesma transação."""
     await require_discente(session, discente_id, lock=True)
     if data.report_id is not None:
         report = await get_relatorio_or_404(session, data.report_id, for_update=True)
@@ -124,6 +129,7 @@ async def list_termos(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> TermoList:
+    """Lista os Termos de Ciência anexados ao discente sem retornar o conteúdo dos PDFs."""
     result = await session.execute(text(f'''
         WITH discente_ok AS (
             SELECT id_discente FROM public."Discente"
@@ -167,6 +173,7 @@ async def create_termo(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> TermoResponse:
+    """Armazena o PDF enviado e audita o registro, preservando os termos anteriores."""
     await require_discente(session, discente_id, lock=True)
     actor = await get_profile_id(session, profile)
     result = await session.execute(text('''INSERT INTO public."TermoCienciaRegistro"
@@ -190,6 +197,7 @@ async def download_termo(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
+    """Entrega o PDF como anexo autenticado e registra o download para auditoria."""
     await require_discente(session, discente_id)
     result = await session.execute(text('''SELECT documento FROM public."TermoCienciaRegistro"
         WHERE id = :id AND id_discente = :discente'''), {"id": termo_id, "discente": discente_id})

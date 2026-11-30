@@ -10,6 +10,7 @@ from app.services.profile import get_profile_id
 
 async def registrar(session: AsyncSession, profile: ProfileResponse, entidade: str,
                     registro_id: int, operacao: str, *, campos: list[str] | None = None) -> None:
+    """Inclui evento de auditoria na transação atual sem copiar dados dos formulários."""
     actor = await get_profile_id(session, profile)
     entity_name = {"DISCENTE": "Discente", "RELATORIO": "Relatório", "USUARIO": "Perfil"}[entidade]
     await session.execute(text('''
@@ -22,6 +23,7 @@ async def registrar(session: AsyncSession, profile: ProfileResponse, entidade: s
 
 async def consultar(session: AsyncSession, entidade: str, registro_id: int,
                     page: int, page_size: int) -> HistoricoResponse:
+    """Consulta eventos paginados de uma entidade, incluindo demandas do discente."""
     report_entity = "lower(h.entidade) IN ('relatorio', 'relatório')"
     where = (f"((lower(h.entidade) = 'discente' AND h.id_registro = :id) OR ({report_entity} AND EXISTS "
              '(SELECT 1 FROM public."Relatório" r WHERE r.id_relatorio = h.id_registro AND r.id_discente = :id)))'

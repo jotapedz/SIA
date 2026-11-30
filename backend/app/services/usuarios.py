@@ -13,6 +13,7 @@ USER_COLUMNS = """
 
 
 async def get_usuario_or_404(session: AsyncSession, usuario_id: int, *, lock: bool = False) -> UsuarioResponse:
+    """Carrega um perfil não excluído e opcionalmente o bloqueia para atualização."""
     result = await session.execute(text(f"""
         SELECT {USER_COLUMNS} FROM public."Perfil"
         WHERE id_perfil = :id AND data_exclusao IS NULL {"FOR UPDATE" if lock else ""}

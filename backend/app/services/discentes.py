@@ -24,6 +24,7 @@ DETAIL_COLUMNS = SUMMARY_COLUMNS + """,
 
 
 def discente_response(row: Mapping[str, Any]) -> DiscenteResponse:
+    """Converte uma linha SQL no contrato da API, agrupando o contato familiar."""
     values = dict(row)
     contact = {
         "full_name": values.pop("family_name"),
@@ -36,6 +37,7 @@ def discente_response(row: Mapping[str, Any]) -> DiscenteResponse:
 
 
 def discente_parameters(values: dict[str, Any]) -> dict[str, Any]:
+    """Converte o modelo da API em parâmetros SQL e expande o contato familiar."""
     parameters = dict(values)
     parameters["status"] = getattr(parameters["status"], "value", parameters["status"])
     contact = parameters.pop("family_contact")
@@ -52,6 +54,7 @@ def discente_parameters(values: dict[str, Any]) -> dict[str, Any]:
 async def get_discente_or_404(
     session: AsyncSession, discente_id: int, *, for_update: bool = False,
 ) -> DiscenteResponse:
+    """Busca um discente não excluído; opcionalmente bloqueia a linha para edição."""
     lock = "FOR UPDATE" if for_update else ""
     result = await session.execute(
         text(f"""
@@ -67,12 +70,14 @@ async def get_discente_or_404(
 
 
 def is_duplicate_registration(error: IntegrityError) -> bool:
+    """Identifica a violação de unicidade específica da matrícula do discente."""
     cause = getattr(error.orig, "__cause__", None)
     constraint = getattr(cause, "constraint_name", None) or getattr(error.orig, "constraint_name", None)
     return constraint == "discente_matricula_key"
 
 
 def alteracoes_discente(antes: DiscenteResponse, depois: DiscenteResponse) -> list[tuple[str, str]]:
+    """Descreve somente os campos que mudaram para registrar uma auditoria mínima."""
     campos = {
         "full_name": "nome completo", "social_name": "nome social",
         "registration_number": "matrícula", "course": "curso", "shift": "turno",
