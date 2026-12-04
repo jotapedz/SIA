@@ -6,6 +6,7 @@ from app.schemas.profile import ProfileResponse
 
 
 async def get_profile_id(session: AsyncSession, profile: ProfileResponse) -> int:
+    """Resolve o ID interno ativo usado pelas chaves estrangeiras e pela auditoria."""
     profile_id = getattr(profile, "profile_id", None)
     if isinstance(profile_id, int):
         return profile_id

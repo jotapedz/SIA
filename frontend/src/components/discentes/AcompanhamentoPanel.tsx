@@ -15,11 +15,13 @@ import styles from "./AcompanhamentoPanel.module.css";
 const kindLabels: Record<Registro["kind"], string> = { ATENDIMENTO: "Atendimento", CONTRIBUICAO: "Contribuição",
   ENCAMINHAMENTO: "Encaminhamento", ACOMPANHAMENTO: "Acompanhamento", OBSERVACAO: "Observação operacional" };
 
+/** Retorna a data local no formato esperado pelos campos HTML date. */
 function today() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+/** Lê o PDF local como Base64 para o contrato da API; o servidor valida o conteúdo. */
 function documentBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -29,6 +31,7 @@ function documentBase64(file: File): Promise<string> {
   });
 }
 
+/** Apresenta registros do acompanhamento e documentos de ciência de um discente. */
 export function AcompanhamentoPanel({ discenteId }: { discenteId: number }) {
   const { session } = useAuth();
   const [page, setPage] = useState(1);
@@ -49,9 +52,11 @@ export function AcompanhamentoPanel({ discenteId }: { discenteId: number }) {
   const [success, setSuccess] = useState("");
   const [downloadError, setDownloadError] = useState("");
   const [downloading, setDownloading] = useState<number | null>(null);
+  /** Abre o formulário escolhido e limpa os dados temporários da tentativa anterior. */
   function open(value: "registro" | "termo") {
     setModal(value); setDate(today()); setDescription(""); setReportId(""); setFile(null); setError(""); setSuccess("");
   }
+  /** Salva um atendimento/contribuição ou anexa um termo sem substituir registros anteriores. */
   async function save(event: FormEvent) {
     event.preventDefault();
     if (saving.current || !session) return;
@@ -69,6 +74,7 @@ export function AcompanhamentoPanel({ discenteId }: { discenteId: number }) {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível salvar o registro."); }
     finally { saving.current = false; setBusy(false); }
   }
+  /** Baixa o termo autenticado e revoga o URL temporário criado pelo navegador. */
   async function download(id: number) {
     if (!session || downloading !== null) return;
     setDownloading(id); setDownloadError("");

@@ -56,6 +56,7 @@ async def list_discentes(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> DiscenteListResponse:
+    """Lista discentes não excluídos com busca, filtros e paginação."""
     if admission_from and admission_to and admission_from > admission_to:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -138,6 +139,7 @@ async def create_discente(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> DiscenteResponse:
+    """Cria um discente e registra o cadastro e a foto na transação correspondente."""
     image = await prepare_photo(data.photo)
     parameters = discente_parameters(data.model_dump(exclude={"photo"}))
     parameters["status"] = data.status.value
@@ -189,6 +191,7 @@ async def get_discente(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> DiscenteResponse:
+    """Retorna os dados de um discente ativo para acompanhamento."""
     return await get_discente_or_404(session, discente_id)
 
 
@@ -206,6 +209,7 @@ async def update_discente(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> DiscenteResponse:
+    """Atualiza o cadastro, rejeita versões desatualizadas e audita os campos alterados."""
     current = await get_discente_or_404(session, discente_id, for_update=True)
     if data.expected_updated_at != current.updated_at:
         raise HTTPException(
@@ -256,6 +260,7 @@ async def foto_discente(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict:
+    """Gera um link temporário para a foto guardada no bucket privado."""
     discente = await get_discente_or_404(session, discente_id)
     if not discente.photo_path:
         return {"url": None, "expires_in": 300}
@@ -270,6 +275,7 @@ async def historico_discente(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> HistoricoResponse:
+    """Consulta o histórico do discente e das demandas relacionadas, página a página."""
     await get_discente_or_404(session, discente_id)
     return await consultar(session, "DISCENTE", discente_id, page, page_size)
 
@@ -281,6 +287,7 @@ async def excluir_discente(
     profile: ProfileResponse = Depends(get_authorized_profile),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, bool]:
+    """Remove o discente das listagens sem apagar seus dados ou histórico."""
     current = await get_discente_or_404(session, discente_id, for_update=True)
     if current.updated_at != data.expected_updated_at:
         raise HTTPException(status_code=409, detail={"code": "stale_record", "message": "O cadastro foi alterado. Recarregue antes de excluir."})

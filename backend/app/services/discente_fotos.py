@@ -29,6 +29,7 @@ _signed_url_cache: dict[tuple[int, str, str, int, str], tuple[str, float]] = {}
 
 
 def normalize_photo(value: str) -> bytes:
+    """Valida uma imagem enviada e a normaliza para JPEG sem metadados originais."""
     try:
         prefix, encoded = value.split(",", 1)
         if prefix not in ("data:image/jpeg;base64", "data:image/png;base64"):
@@ -57,11 +58,14 @@ def normalize_photo(value: str) -> bytes:
 
 
 def storage_error():
+    """Cria resposta segura e uniforme para falhas no Storage de fotos."""
     return HTTPException(status_code=503, detail={"code": "photos_unavailable",
         "message": "Não foi possível acessar as fotos. Verifique o bucket privado e a configuração do serviço com a equipe responsável."})
 
 
 class PhotoStorage:
+    """Cliente do bucket privado, com verificação de privacidade e URLs assinadas."""
+
     def __init__(self, client: httpx.AsyncClient):
         settings = get_settings()
         key = settings.supabase_secret_key.get_secret_value() if settings.supabase_secret_key else ""
@@ -73,6 +77,7 @@ class PhotoStorage:
         self.headers = {"apikey": key, "Authorization": f"Bearer {key}"}
 
     async def request(self, method, path, **kwargs):
+        """Executa uma chamada autenticada ao Storage e oculta erros do provedor."""
         headers = {**self.headers, **kwargs.pop("headers", {})}
         try:
             response = await self.client.request(method, self.base + path, headers=headers, **kwargs)
@@ -83,6 +88,7 @@ class PhotoStorage:
         return response
 
     async def require_private(self):
+        """Confirma que o bucket é privado, usando cache curto para evitar chamadas repetidas."""
         cache_key = (id(self.client), self.base, self.bucket)
         now = time.monotonic()
         cached_until = _private_bucket_cache.get(cache_key)
@@ -99,6 +105,7 @@ class PhotoStorage:
         _private_bucket_cache[cache_key] = now + _PRIVATE_BUCKET_TTL_SECONDS
 
     async def upload(self, discente_id: int, image: bytes) -> str:
+        """Envia uma imagem normalizada e retorna o caminho privado criado."""
         await self.require_private()
         path = f"{discente_id}/{uuid4().hex}.jpg"
         await self.request("POST", f"/object/{self.bucket}/{path}", content=image,
@@ -106,6 +113,7 @@ class PhotoStorage:
         return path
 
     async def signed_url(self, discente_id: int, path: str) -> str:
+        """Gera ou reutiliza URL assinada após validar o caminho e a privacidade do bucket."""
         if not re.fullmatch(rf"{discente_id}/[a-f0-9]{{32}}\.jpg", path):
             raise storage_error()
         url_key = (id(self.client), self.base, self.bucket, discente_id, path)
@@ -126,6 +134,7 @@ class PhotoStorage:
         return full_url
 
     async def remove_safely(self, path: str):
+        """Tenta remover um arquivo antigo sem invalidar uma gravação já confirmada."""
         try:
             await self.request("DELETE", f"/object/{self.bucket}", json={"prefixes": [path]})
         except HTTPException:
@@ -134,6 +143,7 @@ class PhotoStorage:
 
 
 async def save_photo(session, storage, profile, discente_id, before, image):
+    """Atualiza a referência no banco e audita a inclusão, troca ou remoção da foto."""
     path = await storage.upload(discente_id, image) if image is not None else None
     try:
         await session.execute(text('''UPDATE public."Discente" SET foto_path = :path,
@@ -149,10 +159,12 @@ async def save_photo(session, storage, profile, discente_id, before, image):
 
 
 async def prepare_photo(value):
+    """Normaliza a imagem fora do event loop para não bloquear outras requisições."""
     return await run_in_threadpool(normalize_photo, value) if value is not None else None
 
 
 async def commit_photo_change(session, profile, discente_id, before, image):
+    """Coordena upload, transação SQL e limpeza posterior da foto substituída."""
     storage = PhotoStorage(get_http_client())
     path = None
     committing = False

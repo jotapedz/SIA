@@ -19,6 +19,7 @@ import wizard from "./CadastroReport.module.css";
 
 const loadCategories = (token: string, signal: AbortSignal) => listCategoriasCadastro(token, signal);
 
+/** Mantém estado e validação do cadastro em etapas e só persiste após confirmação. */
 function CadastroWizard({ discenteId, catalog, report, onReload }: {
   discenteId: number; catalog: CategoriaAcessibilidade[]; report?: Relatorio; onReload?: () => void;
 }) {
@@ -56,11 +57,13 @@ function CadastroWizard({ discenteId, catalog, report, onReload }: {
     if (key) document.getElementById(key === "title" ? "cadastro-title" : `cadastro-other-${key}`)?.focus();
   }, [serverErrors, submitting, step]);
 
+  /** Atualiza uma categoria e limpa seu erro de servidor antes da nova validação. */
   function updateSelection(id: number, change: Partial<CadastroSelections[number]>) {
     setSelections((current) => ({ ...current, [id]: { ...(current[id] ?? { checked: false, detail: "" }), ...change } }));
     setServerErrors((current) => ({ ...current, [String(id)]: "" }));
     clearFailure();
   }
+  /** Renderiza as opções de uma seção do catálogo e seus campos condicionais. */
   function categoryGroup(section: CadastroSection) {
     const items = catalog.filter((item) => item.section === section);
     const label = cadastroSections[section];
@@ -89,6 +92,7 @@ function CadastroWizard({ discenteId, catalog, report, onReload }: {
     </fieldset>;
   }
 
+  /** Envia o relatório e devolve erros do backend à etapa e ao campo correspondentes. */
   async function persist() {
     if (submitting || blocked || !allValid || (report && !changed)) return;
     setServerErrors({});
@@ -114,6 +118,7 @@ function CadastroWizard({ discenteId, catalog, report, onReload }: {
       if (Object.keys(next).length) setStep(targetStep);
     }
   }
+  /** Avança etapas ou inicia a gravação final após validar o formulário completo. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting || blocked || !stepValid) return;
@@ -154,6 +159,7 @@ function CadastroWizard({ discenteId, catalog, report, onReload }: {
   </>;
 }
 
+/** Carrega o catálogo e preserva categorias existentes ao editar um relatório. */
 export function CadastroReportForm({ discenteId, report, onReload }: { discenteId: number; report?: Relatorio; onReload?: () => void }) {
   const { data, loading, error, status, reload } = useApiResource(loadCategories);
   const catalog = useMemo(() => {
